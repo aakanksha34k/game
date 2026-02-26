@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>FreeTimeGames - Tic Tac Toe</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{
+    margin:0;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    background: radial-gradient(circle at center,#0f2027,#203a43,#2c5364);
+    font-family: Arial, sans-serif;
+    color:white;
+}
+
+h1{
+    letter-spacing:3px;
+    margin-bottom:15px;
+    font-size:calc(5vw + 10px);
+}
+
+/* Board */
+.board{
+    display:grid;
+    grid-template-columns: repeat(3,1fr);
+    grid-template-rows: repeat(3,1fr);
+    gap:10px;
+    width:90vw;
+    max-width:350px;
+    aspect-ratio:1/1;
+}
+
+.cell{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    font-size:calc(8vw + 5px);
+    cursor:pointer;
+    border-radius:15px;
+    background:rgba(255,255,255,0.05);
+    border:2px solid #00f7ff;
+    box-shadow:0 0 15px #00f7ff inset;
+    transition:0.3s;
+}
+
+.cell:hover{
+    background:rgba(0,247,255,0.2);
+    transform:scale(1.05);
+}
+
+/* Info Panel */
+#info{
+    margin-top:20px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:12px;
+    justify-content:center;
+    padding:15px 25px;
+    border-radius:15px;
+    background:rgba(255,255,255,0.05);
+    backdrop-filter: blur(10px);
+    box-shadow:0 0 20px rgba(0,247,255,0.3);
+}
+
+.stat{
+    padding:8px 15px;
+    border-radius:8px;
+    background:rgba(0,0,0,0.3);
+    border:1px solid #00f7ff;
+    box-shadow:0 0 10px #00f7ff inset;
+    font-size:14px;
+}
+
+button{
+    padding:8px 18px;
+    border:none;
+    border-radius:8px;
+    background:#00f7ff;
+    color:black;
+    font-weight:bold;
+    cursor:pointer;
+    transition:0.3s;
+    font-size:14px;
+}
+
+button:hover{
+    background:#00ff88;
+    transform:scale(1.05);
+}
+
+#status{
+    width:100%;
+    text-align:center;
+    margin-top:8px;
+    color:#ffcc00;
+    font-weight:bold;
+    font-size:16px;
+}
+</style>
+</head>
+<body>
+
+<h1>Tic Tac Toe</h1>
+
+<div class="board" id="board"></div>
+
+<div id="info">
+<div class="stat" id="turn">Turn: X</div>
+<button onclick="undoMove()">Undo</button>
+<button onclick="resetGame()">Restart</button>
+<div id="status"></div>
+</div>
+
+<script>
+let board = ["","","","","","","","",""];
+let player = "X";
+let gameOver = false;
+let moveHistory = [];
+
+const boardDiv = document.getElementById("board");
+const statusDiv = document.getElementById("status");
+
+function createBoard(){
+    boardDiv.innerHTML="";
+    board.forEach((_,i)=>{
+        let cell=document.createElement("div");
+        cell.classList.add("cell");
+        cell.onclick=()=>move(i);
+        boardDiv.appendChild(cell);
+    });
+}
+createBoard();
+
+function move(index){
+    if(board[index]!=="" || gameOver) return;
+
+    board[index]=player;
+    moveHistory.push(index);
+    updateBoard();
+
+    if(checkWin(player)){
+        statusDiv.innerText=player+" Wins!";
+        gameOver=true;
+        return;
+    }
+
+    if(board.every(c=>c!=="")){
+        statusDiv.innerText="Draw!";
+        gameOver=true;
+        return;
+    }
+
+    player = player==="X"?"O":"X";
+    document.getElementById("turn").innerText="Turn: "+player;
+
+    if(player==="O") setTimeout(botMove,400);
+}
+
+function botMove(){
+    if(gameOver) return;
+
+    let best = getBestMove();
+    board[best]="O";
+    moveHistory.push(best);
+    updateBoard();
+
+    if(checkWin("O")){
+        statusDiv.innerText="Bot Wins!";
+        gameOver=true;
+        return;
+    }
+
+    if(board.every(c=>c!=="")){
+        statusDiv.innerText="Draw!";
+        gameOver=true;
+        return;
+    }
+
+    player="X";
+    document.getElementById("turn").innerText="Turn: X";
+}
+
+/* Smart + Slight Random Bot */
+function getBestMove(){
+    let empty = board.map((v,i)=>v===""?i:null).filter(v=>v!==null);
+
+    if(Math.random()<0.3){
+        return empty[Math.floor(Math.random()*empty.length)];
+    }
+
+    for(let i of empty){
+        board[i]="O";
+        if(checkWin("O")){ board[i]=""; return i; }
+        board[i]="";
+    }
+
+    for(let i of empty){
+        board[i]="X";
+        if(checkWin("X")){ board[i]=""; return i; }
+        board[i]="";
+    }
+
+    if(board[4]==="") return 4;
+
+    return empty[Math.floor(Math.random()*empty.length)];
+}
+
+function updateBoard(){
+    document.querySelectorAll(".cell").forEach((cell,i)=>{
+        cell.innerText=board[i];
+    });
+}
+
+function undoMove(){
+    if(moveHistory.length===0 || gameOver) return;
+
+    let last=moveHistory.pop();
+    board[last]="";
+
+    if(player==="X" && moveHistory.length>0){
+        let botLast=moveHistory.pop();
+        board[botLast]="";
+    }
+
+    gameOver=false;
+    statusDiv.innerText="";
+    player="X";
+    document.getElementById("turn").innerText="Turn: X";
+    updateBoard();
+}
+
+function checkWin(p){
+    const wins=[[0,1,2],[3,4,5],[6,7,8],
+                [0,3,6],[1,4,7],[2,5,8],
+                [0,4,8],[2,4,6]];
+    return wins.some(line=>line.every(i=>board[i]===p));
+}
+
+function resetGame(){
+    board=["","","","","","","","",""];
+    moveHistory=[];
+    player="X";
+    gameOver=false;
+    statusDiv.innerText="";
+    document.getElementById("turn").innerText="Turn: X";
+    updateBoard();
+}
+</script>
+
+</body>
+</html>

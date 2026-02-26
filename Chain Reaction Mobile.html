@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chain Reaction - Canvas Version</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: radial-gradient(circle at center,#0f2027,#203a43,#2c5364);
+    font-family: Arial, sans-serif;
+    color: white;
+    text-align:center;
+}
+h1 {letter-spacing:3px;margin-bottom:10px;}
+canvas { border-radius:20px; box-shadow:0 0 40px #00f7ff; background:#111; max-width:95vw; height:auto; }
+#info{
+    margin-top:15px;
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:12px;
+    padding:15px 25px;
+    border-radius:15px;
+    background:rgba(255,255,255,0.05);
+    backdrop-filter: blur(10px);
+    box-shadow:0 0 20px rgba(0,247,255,0.3);
+}
+.stat{
+    padding:10px 18px;
+    border-radius:8px;
+    background:rgba(0,0,0,0.3);
+    border:1px solid #00f7ff;
+    box-shadow:0 0 10px #00f7ff inset;
+    font-size:16px;
+}
+button{
+    padding:12px 20px;
+    border:none;
+    border-radius:8px;
+    background:#00f7ff;
+    color:black;
+    font-weight:bold;
+    cursor:pointer;
+    transition:0.3s;
+    font-size:16px;
+}
+button:hover{ background:#00ff88; transform:scale(1.05);}
+#status{width:100%; text-align:center; margin-top:8px; color:#ffcc00; font-weight:bold;}
+</style>
+</head>
+<body>
+
+<h1>Chain Reaction</h1>
+<canvas id="game"></canvas>
+<div id="info">
+    <div class="stat" id="current">Current Player: 1</div>
+    <button onclick="resetGame()">New Game</button>
+    <div id="status"></div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const rows = 6;
+const cols = 6;
+let cellSize, dotRadius;
+
+let board = [];
+let players = ["red","blue"];
+let currentPlayer = 0;
+let gameOver = false;
+let activated = false;
+let moveCount = 0;
+const safeMoves = 4;
+
+// Set canvas size dynamically
+function resizeCanvas(){
+    const size = Math.min(window.innerWidth*0.95, window.innerHeight*0.7);
+    canvas.width = size;
+    canvas.height = size;
+    cellSize = size / cols;
+    dotRadius = cellSize * 0.15;
+    draw();
+}
+
+function getCriticalMass(r,c){
+    if((r===0||r===rows-1)&&(c===0||c===cols-1)) return 2;
+    if(r===0||r===rows-1||c===0||c===cols-1) return 3;
+    return 4;
+}
+
+function initBoard(){
+    board = [];
+    gameOver=false;
+    activated=false;
+    moveCount=0;
+    for(let r=0;r<rows;r++){
+        let row=[];
+        for(let c=0;c<cols;c++){
+            row.push({count:0, owner:null});
+        }
+        board.push(row);
+    }
+    currentPlayer=0;
+    document.getElementById("current").innerText="Current Player: "+(currentPlayer+1);
+    document.getElementById("status").innerText="";
+    resizeCanvas();
+}
+
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(let r=0;r<rows;r++){
+        for(let c=0;c<cols;c++){
+            const x=c*cellSize;
+            const y=r*cellSize;
+            ctx.strokeStyle="#00f7ff";
+            ctx.lineWidth=2;
+            ctx.strokeRect(x,y,cellSize,cellSize);
+            
+            const cell = board[r][c];
+            for(let i=0;i<cell.count;i++){
+                const angle = (i/(cell.count))*Math.PI*2;
+                const dx = cellSize/2 + Math.cos(angle)*cellSize*0.2;
+                const dy = cellSize/2 + Math.sin(angle)*cellSize*0.2;
+                ctx.beginPath();
+                ctx.arc(x+dx,y+dy,dotRadius,0,Math.PI*2);
+                ctx.fillStyle = cell.owner || "white";
+                ctx.fill();
+            }
+        }
+    }
+}
+
+canvas.addEventListener("click",(e)=>{
+    if(gameOver) return;
+    let rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const c = Math.floor(mx/cellSize);
+    const r = Math.floor(my/cellSize);
+    makeMove(r,c);
+});
+
+function makeMove(r,c){
+    if(r<0 || r>=rows || c<0 || c>=cols) return;
+    const cell = board[r][c];
+    if(cell.owner !== null && cell.owner !== players[currentPlayer]) return;
+
+    cell.owner = players[currentPlayer];
+    cell.count +=1;
+    moveCount++;
+
+    if(moveCount > safeMoves || !isCorner(r,c)){
+        checkOverflow(r,c);
+    }
+
+    if(!activated){
+        const ownersPresent = new Set();
+        for(let row of board) for(let cell of row) if(cell.owner) ownersPresent.add(cell.owner);
+        if(ownersPresent.size>1) activated=true;
+    }
+
+    checkWin();
+    if(!gameOver){
+        currentPlayer = 1-currentPlayer;
+        document.getElementById("current").innerText="Current Player: "+(currentPlayer+1);
+    }
+    draw();
+}
+
+function isCorner(r,c){ return (r===0||r===rows-1)&&(c===0||c===cols-1); }
+
+function checkOverflow(r,c){
+    const cell = board[r][c];
+    const critical = getCriticalMass(r,c);
+    if(cell.count>=critical){
+        cell.count=0;
+        cell.owner=null;
+        const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+        for(const [dr,dc] of dirs){
+            const nr=r+dr,nc=c+dc;
+            if(nr>=0 && nr<rows && nc>=0 && nc<cols){
+                const neighbor = board[nr][nc];
+                neighbor.count+=1;
+                neighbor.owner = players[currentPlayer];
+                checkOverflow(nr,nc);
+            }
+        }
+    }
+}
+
+function checkWin(){
+    if(!activated) return;
+    const owners = new Set();
+    for(let row of board) for(let cell of row) if(cell.owner) owners.add(cell.owner);
+    if(owners.size===1 && board.flat().some(cell=>cell.owner)){
+        gameOver=true;
+        document.getElementById("status").innerText="🎉 Player "+(currentPlayer+1)+" Wins!";
+    }
+}
+
+function resetGame(){
+    initBoard();
+}
+
+// Adjust canvas on window resize
+window.addEventListener("resize", resizeCanvas);
+
+initBoard();
+</script>
+</body>
+</html>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sudoku Game - FreeTimeGames</title>
+<style>
+html, body {
+    margin:0;
+    padding:0;
+    height:100%;
+    font-family: Arial, sans-serif;
+    background: radial-gradient(circle at top,#0f2027,#203a43,#2c5364);
+    color:white;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-start;
+}
+h1{
+    margin:20px 0;
+    color:#ff0066;
+    text-shadow: 0 0 10px #ff66aa;
+}
+#game-container{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+}
+table {
+    border-collapse: collapse;
+    box-shadow: 0 0 25px #00f7ff, inset 0 0 15px #00f7ff;
+    border-radius:10px;
+    background: rgba(255,255,255,0.05);
+}
+td {
+    width:50px;
+    height:50px;
+    text-align:center;
+    vertical-align:middle;
+    border:1px solid rgba(0,247,255,0.3);
+    position:relative;
+}
+td input {
+    width:100%;
+    height:100%;
+    text-align:center;
+    font-size:20px;
+    border:none;
+    background:none;
+    color:#00ffcc;
+}
+td input.readonly {
+    font-weight:bold;
+    color:#ffcc00;
+}
+td input.wrong {
+    background: rgba(255,0,102,0.3);
+}
+td:nth-child(3), td:nth-child(6) { border-right:2px solid #00ffcc; }
+tr:nth-child(3) td, tr:nth-child(6) td { border-bottom:2px solid #00ffcc; }
+button {
+    margin:10px 5px;
+    padding:12px 28px;
+    font-size:18px;
+    font-weight:bold;
+    background: #00f7ff;
+    color:black;
+    border:none;
+    border-radius:12px;
+    cursor:pointer;
+    box-shadow:0 0 15px #00f7ff, inset 0 0 8px #00f7ff;
+    transition:0.3s;
+}
+button:hover{
+    background:#00ff88;
+    box-shadow:0 0 25px #00ff88, inset 0 0 12px #00ff88;
+    transform:scale(1.05);
+}
+#message{
+    font-size:18px;
+    margin-top:10px;
+    color:#ffcc00;
+    text-shadow:0 0 10px #ffcc00;
+}
+</style>
+</head>
+<body>
+
+<h1>Sudoku</h1>
+<div id="game-container">
+    <table id="sudoku-board"></table>
+    <div>
+        <button onclick="checkSolution()">Check Solution</button>
+        <button onclick="generatePuzzle()">New Puzzle</button>
+        <button onclick="giveHint()">Hint</button>
+    </div>
+    <p id="message">Fill the puzzle!</p>
+</div>
+
+<script>
+const size = 9;
+let board = [];
+let solvedBoard = [];
+let previousPuzzles = new Set();
+
+function generateEmptyBoard() {
+    board = Array.from({length: size}, () => Array(size).fill(0));
+}
+
+function isValid(board, row, col, num) {
+    for (let i = 0; i < size; i++) {
+        if (board[row][i] === num && i !== col) return false;
+        if (board[i][col] === num && i !== row) return false;
+    }
+    const startRow = Math.floor(row / 3) * 3;
+    const startCol = Math.floor(col / 3) * 3;
+    for (let i = startRow; i < startRow+3; i++)
+        for (let j = startCol; j < startCol+3; j++)
+            if (board[i][j] === num && (i !== row || j !== col)) return false;
+    return true;
+}
+
+function solve(board) {
+    for (let row = 0; row < size; row++) {
+        for (let col = 0; col < size; col++) {
+            if (board[row][col] === 0) {
+                for (let num = 1; num <= 9; num++) {
+                    if (isValid(board, row, col, num)) {
+                        board[row][col] = num;
+                        if (solve(board)) return true;
+                        board[row][col] = 0;
+                    }
+                }
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+function removeNumbers(board, count) {
+    while (count > 0) {
+        const row = Math.floor(Math.random() * 9);
+        const col = Math.floor(Math.random() * 9);
+        if (board[row][col] !== 0) {
+            board[row][col] = 0;
+            count--;
+        }
+    }
+}
+
+function fillBox(row, col) {
+    let nums = [1,2,3,4,5,6,7,8,9].sort(() => Math.random() - 0.5);
+    let idx = 0;
+    for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 3; j++)
+            board[row+i][col+j] = nums[idx++];
+}
+
+function boardToString(b) {
+    return b.flat().join("");
+}
+
+function generatePuzzle() {
+    let newBoard;
+    do {
+        generateEmptyBoard();
+        for (let k = 0; k < size; k += 3) fillBox(k, k);
+        solve(board);
+        solvedBoard = board.map(r => r.slice());
+        removeNumbers(board, 40);
+        newBoard = boardToString(board);
+    } while (previousPuzzles.has(newBoard));
+    previousPuzzles.add(newBoard);
+    drawBoard();
+    document.getElementById("message").innerText = "Fill the puzzle!";
+}
+
+function drawBoard() {
+    const table = document.getElementById("sudoku-board");
+    table.innerHTML = "";
+    for (let i = 0; i < size; i++) {
+        const tr = document.createElement("tr");
+        for (let j = 0; j < size; j++) {
+            const td = document.createElement("td");
+            const input = document.createElement("input");
+            input.type = "number";
+            input.min = 1; input.max = 9;
+            input.classList.remove("wrong");
+            if (board[i][j] !== 0) {
+                input.value = board[i][j];
+                input.disabled = true;
+                input.classList.add("readonly");
+            }
+            input.addEventListener("input", e => {
+                const val = parseInt(e.target.value);
+                if (!val || val < 1 || val > 9) e.target.value = "";
+            });
+            td.appendChild(input);
+            tr.appendChild(td);
+        }
+        table.appendChild(tr);
+    }
+}
+
+function checkSolution() {
+    const table = document.getElementById("sudoku-board");
+    let userBoard = [];
+    for (let i = 0; i < size; i++) {
+        let row = [];
+        for (let j = 0; j < size; j++) {
+            const input = table.rows[i].cells[j].children[0];
+            const val = parseInt(input.value);
+            if (!val) { document.getElementById("message").innerText = "❌ Complete all cells!"; return; }
+            row.push(val);
+        }
+        userBoard.push(row);
+    }
+    let correct = true;
+    for (let i = 0; i < size; i++) {
+        for (let j = 0; j < size; j++) {
+            const input = table.rows[i].cells[j].children[0];
+            if (!isValid(userBoard, i, j, userBoard[i][j])) {
+                input.classList.add("wrong");
+                correct = false;
+            } else {
+                input.classList.remove("wrong");
+            }
+        }
+    }
+    if (correct) document.getElementById("message").innerText = "🎉 Correct! You solved the puzzle!";
+    else document.getElementById("message").innerText = "❌ Some numbers are wrong. Check red cells!";
+}
+
+function isValidCurrent(table, row, col, num) {
+    for (let j = 0; j < size; j++) {
+        const val = parseInt(table.rows[row].cells[j].children[0].value);
+        if (j !== col && val === num) return false;
+    }
+    for (let i = 0; i < size; i++) {
+        const val = parseInt(table.rows[i].cells[col].children[0].value);
+        if (i !== row && val === num) return false;
+    }
+    const startRow = Math.floor(row/3)*3, startCol = Math.floor(col/3)*3;
+    for (let i = startRow; i < startRow+3; i++)
+        for (let j = startCol; j < startCol+3; j++) {
+            const val = parseInt(table.rows[i].cells[j].children[0].value);
+            if ((i !== row || j !== col) && val === num) return false;
+        }
+    return true;
+}
+
+function giveHint() {
+    const table = document.getElementById("sudoku-board");
+    let emptyCells = [];
+    for (let i = 0; i < size; i++)
+        for (let j = 0; j < size; j++)
+            if (!table.rows[i].cells[j].children[0].value)
+                emptyCells.push([i,j]);
+
+    if (emptyCells.length === 0) {
+        document.getElementById("message").innerText = "No empty cells left!";
+        return;
+    }
+
+    const [row, col] = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+    const number = solvedBoard[row][col];
+    table.rows[row].cells[col].children[0].value = number;
+    table.rows[row].cells[col].children[0].classList.add("readonly");
+
+    let explanation = `Hint: Cell [${row+1}, ${col+1}] = ${number} because `;
+    let candidates = [];
+    for (let n = 1; n <= 9; n++)
+        if (isValidCurrent(table, row, col, n)) candidates.push(n);
+
+    if (candidates.length === 1) {
+        explanation += "it is the only number that can go in this cell (Naked Single).";
+        document.getElementById("message").innerText = explanation;
+        return;
+    }
+
+    let hiddenRow = true;
+    for (let j = 0; j < size; j++) if (j !== col && isValidCurrent(table, row, j, number)) hiddenRow = false;
+    if (hiddenRow) {
+        explanation += `it is the only place in this row where ${number} can go (Hidden Single in row).`;
+        document.getElementById("message").innerText = explanation;
+        return;
+    }
+
+    let hiddenCol = true;
+    for (let i = 0; i < size; i++) if (i !== row && isValidCurrent(table, i, col, number)) hiddenCol = false;
+    if (hiddenCol) {
+        explanation += `it is the only place in this column where ${number} can go (Hidden Single in column).`;
+        document.getElementById("message").innerText = explanation;
+        return;
+    }
+
+    const startRow = Math.floor(row/3)*3, startCol = Math.floor(col/3)*3;
+    let hiddenBox = true;
+    for (let i = startRow; i < startRow+3; i++)
+        for (let j = startCol; j < startCol+3; j++)
+            if ((i !== row || j !== col) && isValidCurrent(table, i, j, number)) hiddenBox = false;
+    if (hiddenBox) {
+        explanation += `it is the only place in this 3x3 box where ${number} can go (Hidden Single in box).`;
+        document.getElementById("message").innerText = explanation;
+        return;
+    }
+
+    explanation += "it fits according to Sudoku rules (row, column, and box).";
+    document.getElementById("message").innerText = explanation;
+}
+
+generatePuzzle();
+</script>
+
+</body>
+</html>

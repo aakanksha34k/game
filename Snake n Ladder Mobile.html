@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Snake & Ladder - FreeTimeGames</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{
+    font-family: Arial, sans-serif;
+    text-align:center;
+    background: radial-gradient(circle at top,#0f2027,#203a43,#2c5364);
+    color:white;
+    margin:0;
+    padding:0;
+}
+
+h1{
+    color:#ff0066;
+    text-shadow:0 0 10px #ff66aa;
+    margin-top:20px;
+    font-size:calc(5vw + 10px);
+}
+
+canvas{
+    width:95vw;
+    max-width:600px;
+    height:auto;
+    background: rgba(255,255,255,0.05);
+    border:4px solid #00f7ff;
+    border-radius:15px;
+    box-shadow: 0 0 20px #00f7ff, inset 0 0 15px #00f7ff;
+    margin-top:20px;
+}
+
+button{
+    margin-top:15px;
+    padding:12px 28px;
+    font-size:18px;
+    background: #00f7ff;
+    color:black;
+    border:none;
+    border-radius:12px;
+    cursor:pointer;
+    font-weight:bold;
+    box-shadow:0 0 15px #00f7ff, inset 0 0 8px #00f7ff;
+    transition:0.3s;
+    min-width:100px;
+}
+
+button:hover{
+    background:#00ff88;
+    box-shadow:0 0 25px #00ff88, inset 0 0 12px #00ff88;
+    transform:scale(1.05);
+}
+
+#status{
+    margin-top:12px;
+    font-size:18px;
+    font-weight:bold;
+    color:#ffcc00;
+    text-shadow:0 0 10px #ffcc00;
+}
+
+#status span{
+    font-weight:bold;
+    color:#00ffcc;
+}
+</style>
+</head>
+<body>
+
+<h1>Snake & Ladder</h1>
+<canvas id="board"></canvas>
+<br>
+<button onclick="rollDice()">Roll Dice 🎲</button>
+<p id="status">Click <span>Roll Dice</span> to Start</p>
+
+<script>
+const canvas = document.getElementById("board");
+const ctx = canvas.getContext("2d");
+
+const SIZE = 10;
+let CELL = 60; // will be recalculated dynamically
+
+const ladders = {
+  2:23, 7:29, 22:41, 28:77, 30:32,
+  44:58, 54:69, 70:90, 80:99
+};
+
+const snakes = {
+  16:6, 48:30, 62:19, 64:60, 79:23,
+  87:24, 93:73, 95:75, 98:78
+};
+
+const players = [
+{ name:"Red", color:"red", pos:1 },
+{ name:"Blue", color:"blue", pos:1 }
+];
+
+let current = 0;
+let isMoving = false;
+
+/* ================= RESPONSIVE CANVAS ================= */
+function resizeCanvas(){
+    canvas.width = Math.min(window.innerWidth*0.95, 600);
+    canvas.height = canvas.width;
+    CELL = canvas.width / SIZE;
+    drawBoard();
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+/* ================= BOARD ================= */
+function drawBoard(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.font=`${Math.floor(CELL/4)}px Arial`;
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+
+    for(let row=0; row<SIZE; row++){
+        for(let col=0; col<SIZE; col++){
+            let number = row%2===0
+                ? row*SIZE + col + 1
+                : row*SIZE + (SIZE-col);
+
+            let x = col*CELL;
+            let y = canvas.height - ((row+1)*CELL);
+
+            ctx.fillStyle = (row+col)%2===0 ? "rgba(255,255,255,0.05)" : "rgba(0,247,255,0.05)";
+            ctx.fillRect(x,y,CELL,CELL);
+            ctx.strokeStyle="rgba(0,247,255,0.3)";
+            ctx.strokeRect(x,y,CELL,CELL);
+
+            ctx.fillStyle="#fff";
+            ctx.fillText(number,x+CELL/2,y+CELL/2);
+        }
+    }
+
+    drawLadders();
+    drawSnakes();
+    drawPlayers();
+}
+
+/* ================= COORDINATES ================= */
+function getXY(n){
+    let row = Math.floor((n-1)/SIZE);
+    let col = (row%2===0) ? (n-1)%SIZE : SIZE-1 - ((n-1)%SIZE);
+    return {
+        x: col*CELL + CELL/2,
+        y: canvas.height - (row*CELL + CELL/2)
+    };
+}
+
+/* ================= LADDERS ================= */
+function drawLadders(){
+    for(let start in ladders){
+        let bottom = getXY(parseInt(start));
+        let top = getXY(ladders[start]);
+        drawLadder(bottom,top);
+    }
+}
+
+function drawLadder(start,end){
+    const width= CELL/3.5;
+    const dx=end.x-start.x;
+    const dy=end.y-start.y;
+    const length=Math.sqrt(dx*dx+dy*dy);
+    const angle=Math.atan2(dy,dx);
+
+    ctx.save();
+    ctx.translate(start.x,start.y);
+    ctx.rotate(angle);
+    ctx.strokeStyle="#ff66aa";
+    ctx.lineWidth=width/3;
+
+    ctx.beginPath();
+    ctx.moveTo(0,-width/2);
+    ctx.lineTo(length,-width/2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0,width/2);
+    ctx.lineTo(length,width/2);
+    ctx.stroke();
+
+    for(let i=15;i<length;i+=25){
+        ctx.beginPath();
+        ctx.moveTo(i,-width/2);
+        ctx.lineTo(i,width/2);
+        ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+/* ================= SNAKES ================= */
+function drawSnakes(){
+    for(let start in snakes){
+        let head=getXY(parseInt(start));
+        let tail=getXY(snakes[start]);
+        drawSnake(head,tail);
+    }
+}
+
+function drawSnake(head,tail){
+    const segments=30;
+    const amplitude= CELL/3;
+    ctx.save();
+
+    let gradient = ctx.createLinearGradient(head.x,head.y,tail.x,tail.y);
+    gradient.addColorStop(0,"#33ff77");
+    gradient.addColorStop(1,"#0d3b12");
+
+    ctx.lineWidth= CELL/3;
+    ctx.strokeStyle=gradient;
+    ctx.lineCap="round";
+
+    ctx.beginPath();
+    ctx.moveTo(head.x,head.y);
+
+    for(let i=1;i<=segments;i++){
+        let t=i/segments;
+        let x=head.x+(tail.x-head.x)*t;
+        let y=head.y+(tail.y-head.y)*t;
+
+        let wave=Math.sin(t*Math.PI*4)*amplitude;
+        let dx=tail.y-head.y;
+        let dy=head.x-tail.x;
+        let len=Math.sqrt(dx*dx+dy*dy);
+        dx/=len; dy/=len;
+        x+=dx*wave;
+        y+=dy*wave;
+
+        ctx.lineTo(x,y);
+    }
+
+    ctx.stroke();
+    ctx.restore();
+    drawSnakeHead(head);
+}
+
+function drawSnakeHead(pos){
+    ctx.beginPath();
+    ctx.fillStyle="#0d3b12";
+    ctx.arc(pos.x,pos.y,CELL/4,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle="white";
+    ctx.beginPath();
+    ctx.arc(pos.x-CELL/10,pos.y-CELL/12,CELL/15,0,Math.PI*2);
+    ctx.arc(pos.x+CELL/10,pos.y-CELL/12,CELL/15,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle="black";
+    ctx.beginPath();
+    ctx.arc(pos.x-CELL/10,pos.y-CELL/12,CELL/30,0,Math.PI*2);
+    ctx.arc(pos.x+CELL/10,pos.y-CELL/12,CELL/30,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.strokeStyle="#ff0066";
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(pos.x,pos.y+CELL/8);
+    ctx.lineTo(pos.x,pos.y+CELL/3);
+    ctx.stroke();
+}
+
+/* ================= PLAYERS ================= */
+function drawPlayers(){
+    players.forEach((p,i)=>{
+        let pos=getXY(p.pos);
+        ctx.beginPath();
+        let radius = CELL/6;
+        ctx.arc(pos.x-12*(canvas.width/600)+(i*24*(canvas.width/600)),pos.y,radius,0,Math.PI*2);
+        ctx.fillStyle=p.color;
+        ctx.fill();
+        ctx.strokeStyle="#fff";
+        ctx.stroke();
+    });
+}
+
+/* ================= MOVEMENT ================= */
+function movePlayerSteps(player, steps, callback){
+    if(steps<=0){ callback(); return; }
+    player.pos++;
+    drawBoard();
+    setTimeout(()=>{ movePlayerSteps(player, steps-1, callback); },200);
+}
+
+/* ================= GAME LOGIC ================= */
+function rollDice(){
+    if(isMoving) return;
+    let dice=Math.floor(Math.random()*6)+1;
+    let p=players[current];
+    document.getElementById("status").innerHTML=`<span>${p.name}</span> rolled <span>${dice}</span>`;
+
+    if(p.pos + dice > 100){
+        if(dice!==6) current=(current+1)%players.length;
+        return;
+    }
+
+    isMoving=true;
+
+    movePlayerSteps(p,dice,function(){
+        if(ladders[p.pos]) p.pos=ladders[p.pos];
+        if(snakes[p.pos]) p.pos=snakes[p.pos];
+
+        drawBoard();
+
+        if(p.pos===100){
+            alert(`${p.name} wins!`);
+            resetGame();
+            return;
+        }
+
+        isMoving=false;
+
+        if(dice!==6){
+            current=(current+1)%players.length;
+        }else{
+            document.getElementById("status").innerHTML+=` 🎉 Roll Again!`;
+        }
+    });
+}
+
+function resetGame(){
+    players.forEach(p=>p.pos=1);
+    current=0;
+    drawBoard();
+    document.getElementById("status").innerHTML='Click <span>Roll Dice</span> to Start';
+}
+
+drawBoard();
+</script>
+</body>
+</html>

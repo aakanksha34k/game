@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>FreeTimeGames - Colour Sort</title>
+<style>
+body{
+    margin:0;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    background: radial-gradient(circle at center,#0f2027,#203a43,#2c5364);
+    font-family: Arial, sans-serif;
+    color:white;
+}
+
+h1{letter-spacing:3px;margin-bottom:10px;}
+
+canvas{
+    border-radius:20px;
+    box-shadow:0 0 40px #00f7ff;
+}
+
+#info{
+    margin-top:15px;
+    display:flex;
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:12px;
+    padding:15px 25px;
+    border-radius:15px;
+    background:rgba(255,255,255,0.05);
+    backdrop-filter: blur(10px);
+    box-shadow:0 0 20px rgba(0,247,255,0.3);
+}
+
+.stat{
+    padding:8px 15px;
+    border-radius:8px;
+    background:rgba(0,0,0,0.3);
+    border:1px solid #00f7ff;
+    box-shadow:0 0 10px #00f7ff inset;
+    font-size:14px;
+}
+
+button{
+    padding:8px 18px;
+    border:none;
+    border-radius:8px;
+    background:#00f7ff;
+    color:black;
+    font-weight:bold;
+    cursor:pointer;
+    transition:0.3s;
+}
+button:hover{
+    background:#00ff88;
+    transform:scale(1.05);
+}
+
+#status{
+    width:100%;
+    text-align:center;
+    margin-top:8px;
+    color:#ffcc00;
+    font-weight:bold;
+}
+</style>
+</head>
+<body>
+
+<h1>Colour Sort</h1>
+<canvas id="game" width="900" height="450"></canvas>
+
+<div id="info">
+<div class="stat" id="level">Level: 1</div>
+<div class="stat" id="moves">Moves: 0</div>
+<div class="stat" id="timer">Time: 0s</div>
+<div class="stat" id="score">Score: 0</div>
+<div class="stat" id="highscore">High Score: 0</div>
+<button onclick="undoMove()">Undo</button>
+<button onclick="showHint()">Hint</button>
+<button onclick="restartLevel()">Restart</button>
+<div id="status"></div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+const tubeWidth=70;
+const tubeHeight=260;
+const spacing=25;
+const maxLayers=4;
+
+const baseColors=[
+"#ff4c4c","#ffcc00","#00aaff",
+"#00ff88","#ff00ff","#ff8800",
+"#8a2be2","#00ffff","#ff1493"
+];
+
+let tubes=[];
+let selected=null;
+let moves=0;
+let level=1;
+let highScore=localStorage.getItem("liquidHighScore")||0;
+let moveHistory=[];
+let hintMove=null;
+
+let seconds=0;
+let timerInterval=null;
+
+document.getElementById("highscore").innerText="High Score: "+highScore;
+
+function startTimer(){
+    clearInterval(timerInterval);
+    seconds=0;
+    document.getElementById("timer").innerText="Time: 0s";
+    timerInterval=setInterval(()=>{
+        seconds++;
+        document.getElementById("timer").innerText="Time: "+seconds+"s";
+    },1000);
+}
+
+function stopTimer(){ clearInterval(timerInterval); }
+
+function restartLevel(){ init(); }
+
+function undoMove(){
+    if(moveHistory.length===0) return;
+
+    let last=moveHistory.pop();
+    for(let i=0;i<last.count;i++){
+        tubes[last.from].layers.push(tubes[last.to].layers.pop());
+    }
+    moves--;
+    document.getElementById("moves").innerText="Moves: "+moves;
+    document.getElementById("status").innerText="";
+    draw();
+}
+
+function init(){
+    tubes=[];
+    moveHistory=[];
+    moves=0;
+    selected=null;
+    hintMove=null;
+
+    document.getElementById("moves").innerText="Moves: 0";
+    document.getElementById("level").innerText="Level: "+level;
+    document.getElementById("status").innerText="";
+
+    generateLevel(level);
+    startTimer();
+    draw();
+}
+
+function generateLevel(lvl){
+    let colorCount=lvl<=3?3+lvl:6;
+    let activeColors=baseColors.slice(0,colorCount);
+
+    let pool=[];
+    activeColors.forEach(c=>{
+        for(let i=0;i<maxLayers;i++) pool.push(c);
+    });
+
+    for(let i=0;i<lvl*5;i++) shuffle(pool);
+
+    let emptyTubes=lvl<=6?2:1;
+    let totalTubes=colorCount+emptyTubes;
+
+    for(let i=0;i<totalTubes;i++){
+        let x=spacing+i*(tubeWidth+spacing);
+        let tube={x:x,y:100,layers:[]};
+
+        if(i<colorCount){
+            for(let j=0;j<maxLayers;j++){
+                tube.layers.push(pool.pop());
+            }
+        }
+        tubes.push(tube);
+    }
+}
+
+function shuffle(a){
+    for(let i=a.length-1;i>0;i--){
+        let j=Math.floor(Math.random()*(i+1));
+        [a[i],a[j]]=[a[j],a[i]];
+    }
+}
+
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    tubes.forEach((tube,i)=>{
+        drawTube(tube,i===selected || 
+            (hintMove && (i===hintMove.from || i===hintMove.to)));
+    });
+}
+
+function drawTube(tube,highlight){
+    ctx.beginPath();
+    ctx.lineWidth=3;
+    ctx.strokeStyle=highlight?"#ffcc00":"#00f7ff";
+    ctx.shadowBlur=20;
+    ctx.shadowColor="#00f7ff";
+    ctx.roundRect(tube.x,tube.y,tubeWidth,tubeHeight,20);
+    ctx.stroke();
+    ctx.shadowBlur=0;
+
+    for(let i=0;i<tube.layers.length;i++){
+        let h=tubeHeight/maxLayers;
+        let y=tube.y+tubeHeight-(i+1)*h;
+        ctx.fillStyle=tube.layers[i];
+        ctx.beginPath();
+        ctx.roundRect(tube.x+5,y+5,tubeWidth-10,h-8,10);
+        ctx.fill();
+    }
+}
+
+canvas.addEventListener("click",(e)=>{
+    let rect=canvas.getBoundingClientRect();
+    let mx=e.clientX-rect.left;
+    let my=e.clientY-rect.top;
+
+    let clicked=tubes.findIndex(t=>
+        mx>=t.x && mx<=t.x+tubeWidth &&
+        my>=t.y && my<=t.y+tubeHeight
+    );
+
+    if(clicked===-1) return;
+
+    if(selected===null){
+        selected=clicked;
+    }else if(selected===clicked){
+        selected=null;
+    }else{
+        pour(selected,clicked);
+        selected=null;
+    }
+
+    draw();
+});
+
+function pour(from,to){
+    let A=tubes[from];
+    let B=tubes[to];
+
+    if(A.layers.length===0) return;
+
+    let color=A.layers[A.layers.length-1];
+    let top=B.layers.length>0?B.layers[B.layers.length-1]:null;
+
+    if(B.layers.length<maxLayers && (top===null || top===color)){
+        let count=0;
+        for(let i=A.layers.length-1;i>=0;i--){
+            if(A.layers[i]===color) count++;
+            else break;
+        }
+
+        let space=maxLayers-B.layers.length;
+        let moveCount=Math.min(count,space);
+
+        for(let i=0;i<moveCount;i++){
+            B.layers.push(A.layers.pop());
+        }
+
+        moveHistory.push({from:from,to:to,count:moveCount});
+
+        moves++;
+        document.getElementById("moves").innerText="Moves: "+moves;
+        hintMove=null;
+        checkWin();
+        draw();
+    }
+}
+
+function showHint(){
+    hintMove=null;
+    let bestScore=-1;
+
+    for(let i=0;i<tubes.length;i++){
+        for(let j=0;j<tubes.length;j++){
+            if(i===j) continue;
+
+            let A=tubes[i];
+            let B=tubes[j];
+            if(A.layers.length===0) continue;
+
+            let color=A.layers[A.layers.length-1];
+            let top=B.layers.length>0?B.layers[B.layers.length-1]:null;
+
+            if(B.layers.length<maxLayers && (top===null || top===color)){
+                let score=0;
+
+                if(top===color) score+=2;
+                if(B.layers.length===0) score+=1;
+
+                if(score>bestScore){
+                    bestScore=score;
+                    hintMove={from:i,to:j};
+                }
+            }
+        }
+    }
+
+    draw();
+}
+
+function calculateScore(){
+    return (level*1000)-(moves*10);
+}
+
+function checkWin(){
+    let won=tubes.every(t=>{
+        return t.layers.length===0 ||
+               t.layers.every(c=>c===t.layers[0]);
+    });
+
+    if(won){
+        stopTimer();
+        let score=calculateScore();
+        document.getElementById("score").innerText="Score: "+score;
+
+        if(score>highScore){
+            highScore=score;
+            localStorage.setItem("liquidHighScore",highScore);
+            document.getElementById("highscore").innerText="High Score: "+highScore;
+        }
+
+        document.getElementById("status").innerText="🎉 Level Completed!";
+        setTimeout(()=>{
+            level++;
+            init();
+        },1500);
+    }
+}
+
+init();
+</script>
+</body>
+</html>
